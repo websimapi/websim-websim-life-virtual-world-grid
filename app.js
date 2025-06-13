@@ -316,6 +316,15 @@ window.addEventListener('click', (e) => {
 // Initialize the application when the page loads
 window.addEventListener('load', init);
 
+// Make functions globally available for HTML onclick handlers
+window.showCreateRegionModal = showCreateRegionModal;
+window.hideCreateRegionModal = hideCreateRegionModal;
+window.showInventory = showInventory;
+window.showAssets = showAssets;
+window.hideAssetModal = hideAssetModal;
+window.showProfile = showProfile;
+window.deleteAsset = deleteAsset;
+
 // Update presence to show user is in the grid
 room.initialize().then(() => {
     room.updatePresence({
@@ -323,4 +332,3 @@ room.initialize().then(() => {
         timestamp: Date.now()
     });
 });
-
