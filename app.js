@@ -319,6 +319,7 @@ window.addEventListener('load', init);
 // Make functions globally available for HTML onclick handlers
 window.showCreateRegionModal = showCreateRegionModal;
 window.hideCreateRegionModal = hideCreateRegionModal;
+window.enterRegion = enterRegion;
 window.showInventory = showInventory;
 window.showAssets = showAssets;
 window.hideAssetModal = hideAssetModal;
