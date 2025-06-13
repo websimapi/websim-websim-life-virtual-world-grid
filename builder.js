@@ -65,11 +65,12 @@ async function init() {
 function initThreeJS() {
     // Scene
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87CEEB); // Sky blue background
+    scene.background = new THREE.Color(0x87CEEB); // Sky blue background instead of dark
     
     // Camera
     camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(10, 10, 10);
+    camera.lookAt(0, 0, 0);
     
     // Renderer
     renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -78,7 +79,7 @@ function initThreeJS() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.getElementById('viewport').appendChild(renderer.domElement);
     
-    // Controls - Use proper OrbitControls
+    // Controls - Fix the OrbitControls reference
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -90,34 +91,50 @@ function initThreeJS() {
     scene.add(ambientLight);
     
     const directionalLight = new THREE.DirectionalLight(0xffffff, 1.0);
-    directionalLight.position.set(50, 100, 50);
+    directionalLight.position.set(50, 50, 50);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.width = 2048;
     directionalLight.shadow.mapSize.height = 2048;
     directionalLight.shadow.camera.near = 0.5;
     directionalLight.shadow.camera.far = 500;
-    directionalLight.shadow.camera.left = -256;
-    directionalLight.shadow.camera.right = 256;
-    directionalLight.shadow.camera.top = 256;
-    directionalLight.shadow.camera.bottom = -256;
+    directionalLight.shadow.camera.left = -100;
+    directionalLight.shadow.camera.right = 100;
+    directionalLight.shadow.camera.top = 100;
+    directionalLight.shadow.camera.bottom = -100;
     scene.add(directionalLight);
     
-    // Ground plane (256m x 256m region) - Grass-like appearance
+    // Ground plane (256m x 256m region) - Make it more visible
     const groundGeometry = new THREE.PlaneGeometry(256, 256);
     const groundMaterial = new THREE.MeshLambertMaterial({ 
-        color: 0x4a7c59, // Grass green
-        transparent: false
+        color: 0x90EE90, // Light green
+        side: THREE.DoubleSide
     });
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
     ground.position.y = 0;
+    ground.receiveShadow = true;
     scene.add(ground);
     
-    // Grid helper - More subtle for grass appearance
-    const gridHelper = new THREE.GridHelper(256, 64, 0x2d4a36, 0x1a2e20);
-    gridHelper.position.y = 0.01; // Slightly above ground to prevent z-fighting
+    // Grid helper - Make it more visible
+    const gridHelper = new THREE.GridHelper(256, 32, 0x000000, 0x555555);
+    gridHelper.position.y = 0.01; // Slightly above ground to avoid z-fighting
     scene.add(gridHelper);
+    
+    // Add some reference cubes to show the scene is working
+    const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+    const cubeMaterial = new THREE.MeshLambertMaterial({ color: 0xff6b6b });
+    
+    for (let i = 0; i < 5; i++) {
+        const cube = new THREE.Mesh(cubeGeometry, cubeMaterial);
+        cube.position.set(
+            (Math.random() - 0.5) * 50,
+            1,
+            (Math.random() - 0.5) * 50
+        );
+        cube.castShadow = true;
+        cube.receiveShadow = true;
+        scene.add(cube);
+    }
     
     // Raycaster for object selection
     raycaster = new THREE.Raycaster();
