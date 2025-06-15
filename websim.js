@@ -18,6 +18,11 @@
             }
         }
 
+        _notify(collectionName) {
+            const handlers = allCollectionHandlers[collectionName] || [];
+            handlers.forEach(handler => handler._notify());
+        }
+
         getCollection(name) {
             if (!this.db[name]) {
                 this.db[name] = {};
@@ -36,20 +41,32 @@
         insert(collectionName, data) {
             const collection = this.getCollection(collectionName);
             const id = data.id || generateId();
-            const record = { ...data, id, username: window.websim.currentUser?.username || 'guest' };
+            const record = { ...data, id, created_at: new Date().toISOString(), username: window.websim.currentUser?.username || 'guest' };
             collection[id] = record;
             this.save();
+            this._notify(collectionName);
             return record;
         }
 
         update(collectionName, id, data) {
             const collection = this.getCollection(collectionName);
             if (collection[id]) {
-                collection[id] = { ...collection[id], ...data, id };
+                const originalRecord = collection[id];
+                collection[id] = { ...originalRecord, ...data, id };
                 this.save();
+                this._notify(collectionName);
                 return collection[id];
             }
             return null;
+        }
+
+        upsert(collectionName, data) {
+            const collection = this.getCollection(collectionName);
+            const id = data.id;
+            if (id && collection[id]) {
+                return this.update(collectionName, id, data);
+            }
+            return this.insert(collectionName, data);
         }
 
         delete(collectionName, id) {
@@ -57,6 +74,7 @@
             if (collection[id]) {
                 delete collection[id];
                 this.save();
+                this._notify(collectionName);
                 return true;
             }
             return false;
@@ -71,7 +89,6 @@
             this.filters = filters;
             this.subscribers = [];
 
-            // Register this handler for global notifications
             if (!allCollectionHandlers[collectionName]) {
                 allCollectionHandlers[collectionName] = [];
             }
@@ -90,17 +107,15 @@
             this.subscribers.forEach(cb => cb(list));
         }
         
-        _notifyAll() {
-            const handlers = allCollectionHandlers[this.collectionName] || [];
-            handlers.forEach(handler => handler._notify());
-        }
-        
         subscribe(callback) {
             this.subscribers.push(callback);
-            // Notify with initial data asynchronously
             setTimeout(() => this._notify(), 0);
             return () => {
                 this.subscribers = this.subscribers.filter(cb => cb !== callback);
+                const handlers = allCollectionHandlers[this.collectionName];
+                if (handlers) {
+                    allCollectionHandlers[this.collectionName] = handlers.filter(h => h !== this);
+                }
             };
         }
 
@@ -110,29 +125,22 @@
         }
 
         async create(data) {
-            const newRecord = db.insert(this.collectionName, data);
-            this._notifyAll();
-            return newRecord;
+            return db.insert(this.collectionName, data);
         }
 
         async update(id, data) {
-            const updatedRecord = db.update(this.collectionName, id, data);
-            if(updatedRecord) {
-                this._notifyAll();
-            }
-            return updatedRecord;
+            return db.update(this.collectionName, id, data);
+        }
+        
+        async upsert(data) {
+            return db.upsert(this.collectionName, data);
         }
         
         async delete(id) {
-            const success = db.delete(this.collectionName, id);
-            if (success) {
-                this._notifyAll();
-            }
-            return success;
+            return db.delete(this.collectionName, id);
         }
         
         filter(filters) {
-            // Return a new handler for the filtered query. It will self-register.
             return new CollectionHandler(this.collectionName, { ...this.filters, ...filters });
         }
     }
@@ -180,7 +188,7 @@
                 delete globalPresence[userId];
                 delete globalPeers[userId];
             } else {
-                 globalPresence[userId] = { ...data, userId };
+                 globalPresence[userId] = { ...globalPresence[userId], ...data, userId };
                  if (!globalPeers[userId]) {
                      globalPeers[userId] = {
                          id: userId,

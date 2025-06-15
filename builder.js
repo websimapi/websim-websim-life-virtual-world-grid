@@ -174,7 +174,7 @@ function handlePresenceUpdate(presence) {
     const userList = document.getElementById('userList');
     const currentRegionId = builderState.currentRegion?.id;
 
-    if (!userList || !currentRegionId) {
+    if (!userList || !currentRegionId || !room.peers) {
         // Cleanup avatars if we are no longer in a region view
         Object.values(peerAvatars).forEach(avatar => scene.remove(avatar));
         for (const key in peerAvatars) delete peerAvatars[key];
