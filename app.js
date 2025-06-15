@@ -104,27 +104,35 @@ document.getElementById('createRegionForm').addEventListener('submit', async (e)
     e.preventDefault();
     
     const formData = new FormData(e.target);
+    const regionId = state.currentUser.id;
+    const existingRegion = state.regions.find(r => r.id === regionId);
+
     const regionData = {
+        id: regionId, // Use user ID as region ID to enforce one region per user
         name: formData.get('regionName'),
         description: formData.get('regionDescription'),
         type: formData.get('regionType'),
         is_public: formData.get('isPublic') === 'on',
-        coordinate_x: Math.floor(Math.random() * 100), // Simple grid positioning
-        coordinate_y: Math.floor(Math.random() * 100),
-        assets: [],
-        visitors: 0,
-        created_at: new Date().toISOString()
     };
+
+    if (!existingRegion) {
+        // Set initial values for new regions
+        regionData.visitors = 0;
+        regionData.coordinate_x = Math.floor(Math.random() * 1000);
+        regionData.coordinate_y = Math.floor(Math.random() * 1000);
+    }
     
     try {
-        await room.collection('region').create(regionData);
+        await room.collection('region').upsert(regionData);
         hideCreateRegionModal();
         
-        // Show success message
-        showNotification('Region claimed successfully! You can now start building.');
+        const message = existingRegion 
+            ? 'Region updated successfully!' 
+            : 'Region claimed successfully! You can now start building.';
+        showNotification(message);
     } catch (error) {
-        console.error('Failed to create region:', error);
-        showNotification('Failed to claim region. Please try again.', 'error');
+        console.error('Failed to create/update region:', error);
+        showNotification('Failed to save region. Please try again.', 'error');
     }
 });
 

@@ -18,6 +18,24 @@ const builderState = {
 let scene, camera, renderer, controls;
 let raycaster, mouse;
 let selectedMesh = null;
+let lastSentPosition = new THREE.Vector3();
+const peerAvatars = {};
+
+// Utility to generate a color from a string
+function stringToColor(str) {
+    let hash = 0;
+    if (!str || str.length === 0) return '#cccccc';
+    for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        hash = hash & hash;
+    }
+    let color = '#';
+    for (let i = 0; i < 3; i++) {
+        let value = (hash >> (i * 8)) & 0xFF;
+        color += ('00' + (value | 0x80).toString(16)).substr(-2); // Make it brighter
+    }
+    return color;
+}
 
 // Initialize the builder
 async function init() {
@@ -41,6 +59,7 @@ async function init() {
         // Subscribe to real-time updates
         room.collection('region_object').filter({ region_id: builderState.currentRegion?.id }).subscribe(handleObjectUpdates);
         room.collection('chat_message').filter({ region_id: builderState.currentRegion?.id }).subscribe(handleChatUpdates);
+        room.subscribePresence(handlePresenceUpdate);
         
         // Load region objects
         loadRegionObjects();
@@ -51,7 +70,7 @@ async function init() {
         // Set up event listeners
         setupEventListeners();
         
-        // Update presence
+        // Update presence initially
         room.updatePresence({
             location: 'builder',
             region_id: builderState.currentRegion?.id,
@@ -135,6 +154,79 @@ function animate() {
     const coords = camera.position;
     document.getElementById('coordinates').textContent = 
         `Position: (${coords.x.toFixed(1)}, ${coords.y.toFixed(1)}, ${coords.z.toFixed(1)})`;
+    
+    // Send presence updates periodically
+    if (builderState.currentRegion?.id && camera.position.distanceTo(lastSentPosition) > 0.05) {
+        room.updatePresence({
+            location: 'builder',
+            region_id: builderState.currentRegion.id,
+            region_name: builderState.currentRegion.name,
+            position: camera.position.toArray(),
+            rotation: camera.quaternion.toArray(),
+            timestamp: Date.now()
+        });
+        lastSentPosition.copy(camera.position);
+    }
+}
+
+// Real-time presence management
+function handlePresenceUpdate(presence) {
+    const userList = document.getElementById('userList');
+    const currentRegionId = builderState.currentRegion?.id;
+
+    if (!userList || !currentRegionId) {
+        // Cleanup avatars if we are no longer in a region view
+        Object.values(peerAvatars).forEach(avatar => scene.remove(avatar));
+        for (const key in peerAvatars) delete peerAvatars[key];
+        if (userList) userList.innerHTML = '';
+        return;
+    }
+
+    const peersInRegion = Object.keys(room.peers)
+        .filter(clientId => {
+            const peerPresence = presence[clientId];
+            return peerPresence && peerPresence.location === 'builder' && peerPresence.region_id === currentRegionId;
+        });
+    
+    // Update UI list of users
+    userList.innerHTML = peersInRegion.map(clientId => {
+        const peer = room.peers[clientId];
+        return `
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; padding: 2px;">
+                <img src="${peer.avatarUrl}" style="width: 24px; height: 24px; border-radius: 50%;" alt="${peer.username}">
+                <span>${peer.username}</span>
+            </div>
+        `;
+    }).join('');
+
+    const peerClientIdsInRegion = peersInRegion.filter(id => id !== room.clientId);
+
+    // Remove avatars for users who left
+    Object.keys(peerAvatars).forEach(clientId => {
+        if (!peerClientIdsInRegion.includes(clientId)) {
+            scene.remove(peerAvatars[clientId]);
+            delete peerAvatars[clientId];
+        }
+    });
+
+    // Add/update avatars for users in region
+    peerClientIdsInRegion.forEach(clientId => {
+        const peerPresence = presence[clientId];
+        if (peerPresence && peerPresence.position) {
+            let avatar = peerAvatars[clientId];
+            if (!avatar) {
+                const peerInfo = room.peers[clientId];
+                const color = stringToColor(peerInfo ? peerInfo.username : clientId);
+
+                const geometry = new THREE.SphereGeometry(0.3, 16, 16);
+                const material = new THREE.MeshLambertMaterial({ color: new THREE.Color(color) });
+                avatar = new THREE.Mesh(geometry, material);
+                peerAvatars[clientId] = avatar;
+                scene.add(avatar);
+            }
+            avatar.position.fromArray(peerPresence.position);
+        }
+    });
 }
 
 // Object management
