@@ -2,6 +2,7 @@
     // A global registry for all collection handlers to enable real-time updates
     const allCollectionHandlers = {};
     const globalPresence = {};
+    const globalPeers = {};
 
     // Helper to generate simple unique IDs
     const generateId = () => Math.random().toString(36).substr(2, 9);
@@ -139,6 +140,8 @@
     class WebsimSocket {
         constructor() {
             this.presenceSubscribers = [];
+            this.peers = globalPeers;
+            this.clientId = null;
             
             if(!window.WebsimSocket.instances) {
                 window.WebsimSocket.instances = [];
@@ -149,6 +152,7 @@
         async initialize() {
             console.log('Mock WebsimSocket initialized.');
             await window.websim.getCurrentUser(); // Ensure user is "logged in"
+            this.clientId = window.websim.currentUser.id;
             return Promise.resolve();
         }
 
@@ -165,11 +169,25 @@
         }
         
         updatePresence(data) {
-            const userId = window.websim.currentUser?.id || 'guest';
+            const user = window.websim.currentUser;
+            if (!user) {
+                console.warn("updatePresence called before user was initialized. Call initialize() first.");
+                return;
+            }
+            const userId = user.id;
+
             if (data.location === 'offline') {
                 delete globalPresence[userId];
+                delete globalPeers[userId];
             } else {
                  globalPresence[userId] = { ...data, userId };
+                 if (!globalPeers[userId]) {
+                     globalPeers[userId] = {
+                         id: userId,
+                         username: user.username,
+                         avatarUrl: `https://images.websim.com/avatar/${user.username}`
+                     };
+                 }
             }
            
             if (window.WebsimSocket && window.WebsimSocket.instances) {
@@ -195,6 +213,10 @@
                 this.currentUser = mockUser;
             }
             return Promise.resolve(this.currentUser);
+        },
+        async getCreator() {
+            // In this mock, the current user is the creator.
+            return this.getCurrentUser();
         },
         async upload(file) {
             console.log(`Mock uploading file: ${file.name}`);
